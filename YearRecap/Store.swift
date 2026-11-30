@@ -1,0 +1,61 @@
+import Foundation
+import StoreKit
+
+/// One-time "Year Recap Pro" unlock ($2.99): past years and extra card themes.
+/// If the product isn't available (not set up yet, or no network), the app simply stays free.
+@MainActor
+final class Store: ObservableObject {
+    static let proID = "com.sithewok.yearrecap.pro"
+
+    @Published private(set) var product: Product?
+    @Published private(set) var isPro = false
+    @Published var message: String?
+    private var updates: Task<Void, Never>?
+
+    init() {
+        updates = Task { [weak self] in
+            for await result in Transaction.updates {
+                if case .verified(let t) = result { await t.finish() }
+                await self?.refresh()
+            }
+        }
+        Task { await load() }
+    }
+
+    deinit { updates?.cancel() }
+
+    func load() async {
+        product = try? await Product.products(for: [Self.proID]).first
+        await refresh()
+    }
+
+    func refresh() async {
+        var owned = false
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let t) = result, t.productID == Self.proID, t.revocationDate == nil { owned = true }
+        }
+        isPro = owned
+    }
+
+    func buy() async {
+        guard let product else { return }
+        do {
+            switch try await product.purchase() {
+            case .success(let result):
+                if case .verified(let t) = result { await t.finish() }
+                await refresh()
+            case .pending: message = "Purchase pending approval."
+            case .userCancelled: break
+            @unknown default: break
+            }
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    func restore() async {
+        do { try await AppStore.sync() } catch { message = error.localizedDescription }
+        await refresh()
+        if !isPro { message = "No previous purchase found." }
+    }
+}

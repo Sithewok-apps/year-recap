@@ -39,8 +39,22 @@ struct BigStat: View {
     }
 }
 
+struct Theme: Identifiable {
+    let name: String
+    let palettes: [[Color]]
+    var id: String { name }
+}
+
 enum Cards {
-    static let palettes: [[Color]] = [
+    static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
+    static let themes: [Theme] = [
+        Theme(name: "Sunrise", palettes: classic),
+        Theme(name: "Midnight", palettes: Array(repeating: [rgb(0.05, 0.05, 0.12), rgb(0.2, 0.15, 0.4)], count: 5)),
+        Theme(name: "Forest", palettes: Array(repeating: [rgb(0.05, 0.3, 0.2), rgb(0.35, 0.55, 0.2)], count: 5)),
+        Theme(name: "Ocean", palettes: Array(repeating: [rgb(0.0, 0.35, 0.6), rgb(0.0, 0.7, 0.75)], count: 5)),
+        Theme(name: "Mono", palettes: Array(repeating: [rgb(0.1, 0.1, 0.1), rgb(0.35, 0.35, 0.35)], count: 5)),
+    ]
+    static let classic: [[Color]] = [
         [Color(red: 0.98, green: 0.45, blue: 0.09), Color(red: 0.86, green: 0.15, blue: 0.47)],
         [Color(red: 0.15, green: 0.39, blue: 0.92), Color(red: 0.49, green: 0.23, blue: 0.93)],
         [Color(red: 0.06, green: 0.6, blue: 0.5), Color(red: 0.13, green: 0.35, blue: 0.75)],
@@ -48,8 +62,8 @@ enum Cards {
         [Color(red: 0.2, green: 0.2, blue: 0.3), Color(red: 0.45, green: 0.2, blue: 0.6)],
     ]
 
-    @ViewBuilder static func totals(_ r: Recap) -> some View {
-        CardFrame(colors: palettes[0], year: r.year) {
+    @ViewBuilder static func totals(_ r: Recap, _ p: [[Color]]) -> some View {
+        CardFrame(colors: p[0], year: r.year) {
             VStack(alignment: .leading, spacing: 22) {
                 BigStat(value: Fmt.number(Double(r.count)), label: r.count == 1 ? "workout" : "workouts", size: 96)
                 BigStat(value: Fmt.number(r.hours), label: "hours moving")
@@ -59,8 +73,8 @@ enum Cards {
         }
     }
 
-    @ViewBuilder static func favourites(_ r: Recap) -> some View {
-        CardFrame(colors: palettes[1], year: r.year) {
+    @ViewBuilder static func favourites(_ r: Recap, _ p: [[Color]]) -> some View {
+        CardFrame(colors: p[1], year: r.year) {
             VStack(alignment: .leading, spacing: 20) {
                 Text("My top activities").font(.system(size: 30, weight: .black, design: .rounded))
                 ForEach(Array(r.topTypes.enumerated()), id: \.element.id) { i, t in
@@ -76,8 +90,8 @@ enum Cards {
         }
     }
 
-    @ViewBuilder static func longest(_ r: Recap) -> some View {
-        CardFrame(colors: palettes[2], year: r.year) {
+    @ViewBuilder static func longest(_ r: Recap, _ p: [[Color]]) -> some View {
+        CardFrame(colors: p[2], year: r.year) {
             VStack(alignment: .leading, spacing: 18) {
                 Text("My longest session").font(.system(size: 30, weight: .black, design: .rounded))
                 if let w = r.longest {
@@ -92,8 +106,8 @@ enum Cards {
         }
     }
 
-    @ViewBuilder static func rhythm(_ r: Recap) -> some View {
-        CardFrame(colors: palettes[3], year: r.year) {
+    @ViewBuilder static func rhythm(_ r: Recap, _ p: [[Color]]) -> some View {
+        CardFrame(colors: p[3], year: r.year) {
             VStack(alignment: .leading, spacing: 24) {
                 Text("My rhythm").font(.system(size: 30, weight: .black, design: .rounded))
                 if let m = r.bestMonth { BigStat(value: m, label: "best month · \(r.bestMonthCount) workouts", size: 56) }
@@ -102,8 +116,8 @@ enum Cards {
         }
     }
 
-    @ViewBuilder static func consistency(_ r: Recap) -> some View {
-        CardFrame(colors: palettes[4], year: r.year) {
+    @ViewBuilder static func consistency(_ r: Recap, _ p: [[Color]]) -> some View {
+        CardFrame(colors: p[4], year: r.year) {
             VStack(alignment: .leading, spacing: 24) {
                 Text("Showing up").font(.system(size: 30, weight: .black, design: .rounded))
                 BigStat(value: Fmt.number(Double(r.activeDays)), label: "active days", size: 96)
@@ -113,11 +127,12 @@ enum Cards {
     }
 
     /// All cards for a recap, rendered to images for display and sharing.
-    @MainActor static func render(_ r: Recap) -> [UIImage] {
-        var views: [AnyView] = [AnyView(totals(r)), AnyView(favourites(r))]
-        if r.longest != nil { views.append(AnyView(longest(r))) }
-        views.append(AnyView(rhythm(r)))
-        views.append(AnyView(consistency(r)))
+    @MainActor static func render(_ r: Recap, theme: Theme = themes[0]) -> [UIImage] {
+        let p = theme.palettes
+        var views: [AnyView] = [AnyView(totals(r, p)), AnyView(favourites(r, p))]
+        if r.longest != nil { views.append(AnyView(longest(r, p))) }
+        views.append(AnyView(rhythm(r, p)))
+        views.append(AnyView(consistency(r, p)))
         return views.compactMap { v in
             let renderer = ImageRenderer(content: v.environment(\.colorScheme, .light))
             renderer.scale = 3
