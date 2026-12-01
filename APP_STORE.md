@@ -35,7 +35,7 @@ Private by design: Year Recap only reads your workouts, on your iPhone. Nothing 
 No workouts yet? Tap "See a sample recap" to see what your cards will look like.
 
 **Keywords** (100 characters max, comma-separated, no spaces needed):
-year in review,workout,recap,fitness,running,cycling,stats,wrapped,summary,share,health,streak,yearly
+year in review,workout,recap,fitness,running,cycling,stats,wrapped,summary,share,health,streak
 
 (Do not use "Strava", "Apple Watch" or other brand names in keywords.)
 
