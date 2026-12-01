@@ -5,14 +5,24 @@ import UIKit
 struct CardFrame<Content: View>: View {
     let colors: [Color]
     let year: Int
+    var sample = false
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("MY \(String(year)) IN SPORT")
-                .font(.system(size: 15, weight: .heavy, design: .rounded))
-                .kerning(2)
-                .opacity(0.85)
+            HStack {
+                Text("MY \(String(year)) IN SPORT")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .kerning(2)
+                    .opacity(0.85)
+                if sample {
+                    Spacer()
+                    Text("SAMPLE")
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(.white.opacity(0.25)))
+                }
+            }
             Spacer(minLength: 24)
             content
             Spacer(minLength: 24)
@@ -63,7 +73,7 @@ enum Cards {
     ]
 
     @ViewBuilder static func totals(_ r: Recap, _ p: [[Color]]) -> some View {
-        CardFrame(colors: p[0], year: r.year) {
+        CardFrame(colors: p[0], year: r.year, sample: r.isSample) {
             VStack(alignment: .leading, spacing: 22) {
                 BigStat(value: Fmt.number(Double(r.count)), label: r.count == 1 ? "workout" : "workouts", size: 96)
                 BigStat(value: Fmt.number(r.hours), label: "hours moving")
@@ -74,7 +84,7 @@ enum Cards {
     }
 
     @ViewBuilder static func favourites(_ r: Recap, _ p: [[Color]]) -> some View {
-        CardFrame(colors: p[1], year: r.year) {
+        CardFrame(colors: p[1], year: r.year, sample: r.isSample) {
             VStack(alignment: .leading, spacing: 20) {
                 Text("My top activities").font(.system(size: 30, weight: .black, design: .rounded))
                 ForEach(Array(r.topTypes.enumerated()), id: \.element.id) { i, t in
@@ -91,7 +101,7 @@ enum Cards {
     }
 
     @ViewBuilder static func longest(_ r: Recap, _ p: [[Color]]) -> some View {
-        CardFrame(colors: p[2], year: r.year) {
+        CardFrame(colors: p[2], year: r.year, sample: r.isSample) {
             VStack(alignment: .leading, spacing: 18) {
                 Text("My longest session").font(.system(size: 30, weight: .black, design: .rounded))
                 if let w = r.longest {
@@ -107,7 +117,7 @@ enum Cards {
     }
 
     @ViewBuilder static func rhythm(_ r: Recap, _ p: [[Color]]) -> some View {
-        CardFrame(colors: p[3], year: r.year) {
+        CardFrame(colors: p[3], year: r.year, sample: r.isSample) {
             VStack(alignment: .leading, spacing: 24) {
                 Text("My rhythm").font(.system(size: 30, weight: .black, design: .rounded))
                 if let m = r.bestMonth { BigStat(value: m, label: "best month · \(r.bestMonthCount) workouts", size: 56) }
@@ -117,7 +127,7 @@ enum Cards {
     }
 
     @ViewBuilder static func consistency(_ r: Recap, _ p: [[Color]]) -> some View {
-        CardFrame(colors: p[4], year: r.year) {
+        CardFrame(colors: p[4], year: r.year, sample: r.isSample) {
             VStack(alignment: .leading, spacing: 24) {
                 Text("Showing up").font(.system(size: 30, weight: .black, design: .rounded))
                 BigStat(value: Fmt.number(Double(r.activeDays)), label: "active days", size: 96)

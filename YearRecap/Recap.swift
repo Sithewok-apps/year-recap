@@ -19,6 +19,7 @@ struct TypeStat: Identifiable {
 }
 
 struct Recap {
+    var isSample = false
     let year: Int
     let count: Int
     let hours: Double
@@ -64,6 +65,7 @@ struct Recap {
         let weekday = byWeekday.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }
 
         return Recap(
+            isSample: false,
             year: year,
             count: workouts.count,
             hours: workouts.reduce(0) { $0 + $1.duration } / 3600,
@@ -77,6 +79,33 @@ struct Recap {
             bestMonthCount: best?.value ?? 0,
             favoriteWeekday: weekday.map { calendar.weekdaySymbols[$0.key - 1] }
         )
+    }
+}
+
+extension Recap {
+    /// Example data for people with no workouts yet (and for App Review and screenshots). Always labelled as a sample.
+    static func sample(year: Int, calendar: Calendar = .current) -> Recap {
+        let kinds: [(String, String, Double, Double, Double)] = [   // name, emoji, minutes, km, kcal
+            ("Running", "🏃", 38, 6.4, 420), ("Walking", "🚶", 52, 4.1, 230), ("Cycling", "🚴", 65, 21.5, 540),
+            ("Strength", "🏋️", 45, 0, 260), ("Yoga", "🧘", 30, 0, 110),
+        ]
+        var seed: UInt64 = 2026
+        func next(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 33) % UInt64(n)) }
+        var workouts: [WorkoutSummary] = []
+        let start = calendar.date(from: DateComponents(year: year, month: 1, day: 3)) ?? .now
+        var day = 0
+        while day < 330 {
+            let pick = [0, 0, 0, 1, 1, 2, 2, 3, 4][next(9)]
+            let k = kinds[pick]
+            let stretch = 0.75 + Double(next(60)) / 100
+            if let date = calendar.date(byAdding: .day, value: day, to: start) {
+                workouts.append(WorkoutSummary(kind: k.0, emoji: k.1, start: date, duration: k.2 * 60 * stretch, km: k.3 * stretch, kcal: k.4 * stretch))
+            }
+            day += [1, 1, 2, 2, 3, 4][next(6)]
+        }
+        var r = make(year: year, workouts: workouts, calendar: calendar)
+        r.isSample = true
+        return r
     }
 }
 
