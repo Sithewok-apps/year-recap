@@ -55,6 +55,40 @@ struct Theme: Identifiable {
     var id: String { name }
 }
 
+/// A calendar of the year: one row per month, one square per day, brighter on days with a workout.
+struct Heatmap: View {
+    let recap: Recap
+    /// Share of the year drawn so far, 0...1. The video animates this.
+    var reveal: Double = 1
+    private static let letters = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
+
+    private func level(_ month: Int, _ day: Int) -> Double {
+        guard month <= recap.daysInMonth.count, day <= recap.daysInMonth[month - 1] else { return 0 }
+        let shown = Double((month - 1) * 31 + day) <= reveal * 372
+        let n = shown ? (recap.dayCounts[month * 100 + day] ?? 0) : 0
+        if n == 0 { return 0.14 }
+        return n == 1 ? 0.65 : 1
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(1...12, id: \.self) { month in
+                HStack(spacing: 2) {
+                    Text(Heatmap.letters[month - 1])
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .frame(width: 12, alignment: .leading)
+                        .opacity(0.8)
+                    ForEach(1...31, id: \.self) { day in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.white.opacity(level(month, day)))
+                            .frame(width: 7, height: 11)
+                    }
+                }
+            }
+        }
+    }
+}
+
 enum Cards {
     static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
     static let themes: [Theme] = [
@@ -121,7 +155,7 @@ enum Cards {
             VStack(alignment: .leading, spacing: 24) {
                 Text("My rhythm").font(.system(size: 30, weight: .black, design: .rounded))
                 if let m = r.bestMonth { BigStat(value: m, label: "best month · \(r.bestMonthCount) workouts", size: 56) }
-                if let d = r.favoriteWeekday { BigStat(value: d, label: "favourite day to move", size: 56) }
+                if let d = r.favoriteWeekday { BigStat(value: d, label: "most active weekday", size: 56) }
             }
         }
     }
@@ -133,6 +167,86 @@ enum Cards {
                 BigStat(value: Fmt.number(Double(r.activeDays)), label: "active days", size: 96)
                 BigStat(value: "\(r.longestStreak)", label: r.longestStreak == 1 ? "day best streak" : "days in a row, best streak")
             }
+        }
+    }
+
+    @ViewBuilder static func heatmap(_ r: Recap, _ p: [[Color]]) -> some View {
+        CardFrame(colors: p[0], year: r.year, sample: r.isSample) {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Every day I moved").font(.system(size: 30, weight: .black, design: .rounded))
+                Heatmap(recap: r)
+                BigStat(value: Fmt.number(Double(r.activeDays)), label: "active days", size: 72)
+            }
+        }
+    }
+
+    /// One image with every card on it, for people who post a single picture.
+    @ViewBuilder static func collage(_ r: Recap, _ p: [[Color]], images: [UIImage]) -> some View {
+        let rows: [[UIImage]] = stride(from: 0, to: min(images.count, 6), by: 3).map { Array(images[$0..<min($0 + 3, images.count)]) }
+        CardFrame(colors: p[4], year: r.year, sample: r.isSample) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(rows.indices, id: \.self) { i in
+                    HStack(spacing: 8) {
+                        ForEach(rows[i].indices, id: \.self) { j in
+                            Image(uiImage: rows[i][j]).resizable().interpolation(.high).aspectRatio(9.0 / 16.0, contentMode: .fit)
+                                .frame(width: 93).clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static func change(_ now: Double, _ before: Double) -> String {
+        guard before > 0 else { return now > 0 ? "new" : "–" }
+        let pct = Int(((now - before) / before * 100).rounded())
+        return pct > 0 ? "+\(pct)%" : (pct < 0 ? "\(pct)%" : "same")
+    }
+
+    /// (label, this year, last year); kilometres only when either year has distance.
+    static func comparisonRows(_ r: Recap, _ last: YearTotals) -> [(String, Double, Double)] {
+        var rows: [(String, Double, Double)] = [("workouts", Double(r.count), Double(last.count)), ("hours", r.hours, last.hours)]
+        if max(r.km, last.km) >= 1 { rows.append(("km", r.km, last.km)) }
+        rows.append(("active days", Double(r.activeDays), Double(last.activeDays)))
+        return rows
+    }
+
+    @ViewBuilder static func comparison(_ r: Recap, _ last: YearTotals, _ p: [[Color]]) -> some View {
+        let rows = comparisonRows(r, last)
+        CardFrame(colors: p[1], year: r.year, sample: r.isSample) {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("\(String(r.year)) vs \(String(last.year))").font(.system(size: 30, weight: .black, design: .rounded))
+                ForEach(rows.indices, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(Fmt.number(rows[i].1)).font(.system(size: 44, weight: .black, design: .rounded))
+                            Text(change(rows[i].1, rows[i].2)).font(.system(size: 24, weight: .heavy, design: .rounded)).opacity(0.9)
+                        }
+                        Text("\(rows[i].0) · \(Fmt.number(rows[i].2)) in \(String(last.year))")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded)).opacity(0.85)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The free extra: every free card on one image, for people who post a single picture.
+    @MainActor static func renderCollage(_ r: Recap, theme: Theme = themes[0], cards: [UIImage]) -> UIImage? {
+        let renderer = ImageRenderer(content: collage(r, theme.palettes, images: cards).environment(\.colorScheme, .light))
+        renderer.scale = 3
+        return renderer.uiImage
+    }
+
+    /// The Pro cards: this year vs last year (when Health has last year), and the year heatmap.
+    @MainActor static func renderPro(_ r: Recap, theme: Theme = themes[0]) -> [UIImage] {
+        let p = theme.palettes
+        var views: [AnyView] = []
+        if let last = r.lastYear, last.count > 0 { views.append(AnyView(comparison(r, last, p))) }
+        views.append(AnyView(heatmap(r, p)))
+        return views.compactMap { v in
+            let renderer = ImageRenderer(content: v.environment(\.colorScheme, .light))
+            renderer.scale = 3
+            return renderer.uiImage
         }
     }
 
