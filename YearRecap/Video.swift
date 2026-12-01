@@ -38,7 +38,6 @@ enum VideoScenes {
                 Text(String(r.year)).font(.system(size: 110, weight: .black, design: .rounded))
                 Text("in sport").font(.system(size: 44, weight: .black, design: .rounded))
             }
-            .opacity(fade(local))
             .scaleEffect(0.92 + 0.08 * ease(local / 1.2), anchor: .leading)
         }
     }
@@ -130,31 +129,42 @@ enum VideoMaker {
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? VideoError.setup }
         writer.startSession(atSourceTime: .zero)
+        // If anything below throws (an error, or the task being cancelled), stop the writer and drop the partial file.
+        var finished = false
+        defer { if !finished { writer.cancelWriting() } }
+
+        func scene(_ t: Double) -> some View {
+            VideoScenes.frame(recap, theme.palettes, t: t).environment(\.colorScheme, .light)
+        }
+        let renderer = ImageRenderer(content: scene(0))
+        renderer.scale = 3
 
         let total = Int(VideoScenes.duration * Double(fps))
         for i in 0..<total {
             try Task.checkCancellation()
-            let t = Double(i) / Double(fps)
-            let renderer = ImageRenderer(content: VideoScenes.frame(recap, theme.palettes, t: t).environment(\.colorScheme, .light))
-            renderer.scale = 3
-            guard let image = renderer.cgImage, let pool = adaptor.pixelBufferPool, let buffer = pixelBuffer(image, pool) else {
-                writer.cancelWriting()
-                throw VideoError.frame
+            let buffer: CVPixelBuffer? = autoreleasepool {
+                renderer.content = scene(Double(i) / Double(fps))
+                guard let image = renderer.cgImage, let pool = adaptor.pixelBufferPool else { return nil }
+                return pixelBuffer(image, pool)
             }
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 3_000_000) }
+            guard let buffer else { throw VideoError.frame }
+            while !input.isReadyForMoreMediaData {
+                // The writer fails if the app goes to the background mid-encode; don't wait forever.
+                guard writer.status == .writing else { throw writer.error ?? VideoError.frame }
+                try await Task.sleep(nanoseconds: 3_000_000)
+            }
             guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: fps)) else {
-                writer.cancelWriting()
                 throw writer.error ?? VideoError.frame
             }
-            if i % 6 == 0 {
-                progress(Double(i) / Double(total))
-                await Task.yield()
-            }
+            progress(Double(i + 1) / Double(total))
+            try await Task.sleep(nanoseconds: 1_000_000)   // let the screen redraw between frames
         }
         input.markAsFinished()
         writer.endSession(atSourceTime: CMTime(value: CMTimeValue(total), timescale: fps))
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? VideoError.frame }
+        try Task.checkCancellation()
+        finished = true
         progress(1)
         return url
     }

@@ -48,7 +48,7 @@ struct ContentView: View {
                 ToolbarItem(placement: .topBarTrailing) { yearMenu }
             }
             .sheet(isPresented: $showUnlock) { unlockSheet }
-            .alert("Year Recap", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
+            .alert("Year Recap", isPresented: Binding(get: { store.message != nil && !showUnlock }, set: { if !$0 { store.message = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(store.message ?? "") }
         }
@@ -61,7 +61,13 @@ struct ContentView: View {
                 let locked = y != thisYear && !store.isPro
                 if !locked || store.product != nil {
                     Button { pick(y) } label: {
-                        Label(String(y), systemImage: locked ? "lock.fill" : (y == year ? "checkmark" : ""))
+                        if locked {
+                            Label(String(y), systemImage: "lock.fill")
+                        } else if y == year {
+                            Label(String(y), systemImage: "checkmark")
+                        } else {
+                            Text(String(y))
+                        }
                     }
                 }
             }
@@ -120,6 +126,7 @@ struct ContentView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
+            .onChange(of: pageCount) { _, count in if page >= count { page = 0 } }
 
             if proVisible {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -222,7 +229,11 @@ struct ContentView: View {
             Button("Restore purchase") { Task { await store.restore() } }.font(.footnote)
         }
         .padding()
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+        // Messages from buying or restoring must show on top of this sheet.
+        .alert("Year Recap", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(store.message ?? "") }
     }
 
     private func message(_ title: String, _ detail: String) -> some View {
@@ -262,7 +273,9 @@ struct ContentView: View {
         videoProgress = 0
         videoTask = Task {
             do {
-                let url = try await VideoMaker.make(recap: recap, theme: chosen) { done in videoProgress = done }
+                let url = try await VideoMaker.make(recap: recap, theme: chosen) { done in
+                    if !Task.isCancelled { videoProgress = done }
+                }
                 if !Task.isCancelled { videoURL = url }
             } catch is CancellationError {
                 // a newer render replaced this one
@@ -280,12 +293,13 @@ struct ContentView: View {
         Task {
             do {
                 let workouts = try await loader.workouts(in: y)
+                guard y == year else { return }   // the person picked another year while this one loaded
                 if workouts.isEmpty { phase = .empty; return }
                 recap = Recap.make(year: y, workouts: workouts)
                 rerender()
                 phase = .ready
             } catch {
-                phase = .failed(error.localizedDescription)
+                if y == year { phase = .failed(error.localizedDescription) }
             }
         }
     }

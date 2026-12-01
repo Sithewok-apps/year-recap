@@ -188,7 +188,7 @@ enum Cards {
                 ForEach(rows.indices, id: \.self) { i in
                     HStack(spacing: 8) {
                         ForEach(rows[i].indices, id: \.self) { j in
-                            Image(uiImage: rows[i][j]).resizable().aspectRatio(9.0 / 16.0, contentMode: .fit)
+                            Image(uiImage: rows[i][j]).resizable().interpolation(.high).aspectRatio(9.0 / 16.0, contentMode: .fit)
                                 .frame(width: 93).clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                     }

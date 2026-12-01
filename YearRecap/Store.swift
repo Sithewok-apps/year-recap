@@ -25,8 +25,15 @@ final class Store: ObservableObject {
     deinit { updates?.cancel() }
 
     func load() async {
-        product = try? await Product.products(for: [Self.proID]).first
         await refresh()
+        // Try a few times: one failed fetch (say, no signal at launch) shouldn't hide Pro for the whole session.
+        for wait: UInt64 in [0, 3, 15] {
+            try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+            if let found = try? await Product.products(for: [Self.proID]).first {
+                product = found
+                break
+            }
+        }
     }
 
     func refresh() async {
