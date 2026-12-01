@@ -34,6 +34,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiredDeviceCapabilities: [healthkit]
         NSHealthShareUsageDescription: Year Recap reads your workouts to build your yearly summary cards. Your data stays on your iPhone.
+        NSPhotoLibraryAddUsageDescription: Year Recap saves the cards you choose to your Photos.
         NSHealthUpdateUsageDescription: Year Recap never writes to Apple Health. It only reads your workouts to build your summary cards.
 schemes:
   YearRecap:
