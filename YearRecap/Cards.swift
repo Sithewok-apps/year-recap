@@ -55,6 +55,40 @@ struct Theme: Identifiable {
     var id: String { name }
 }
 
+/// A calendar of the year: one row per month, one square per day, brighter on days with a workout.
+struct Heatmap: View {
+    let recap: Recap
+    /// Share of the year drawn so far, 0...1. The video animates this.
+    var reveal: Double = 1
+    private static let letters = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
+
+    private func level(_ month: Int, _ day: Int) -> Double {
+        guard month <= recap.daysInMonth.count, day <= recap.daysInMonth[month - 1] else { return 0 }
+        let shown = Double((month - 1) * 31 + day) <= reveal * 372
+        let n = shown ? (recap.dayCounts[month * 100 + day] ?? 0) : 0
+        if n == 0 { return 0.14 }
+        return n == 1 ? 0.65 : 1
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(1...12, id: \.self) { month in
+                HStack(spacing: 2) {
+                    Text(Heatmap.letters[month - 1])
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .frame(width: 12, alignment: .leading)
+                        .opacity(0.8)
+                    ForEach(1...31, id: \.self) { day in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.white.opacity(level(month, day)))
+                            .frame(width: 7, height: 11)
+                    }
+                }
+            }
+        }
+    }
+}
+
 enum Cards {
     static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
     static let themes: [Theme] = [
@@ -134,6 +168,46 @@ enum Cards {
                 BigStat(value: "\(r.longestStreak)", label: r.longestStreak == 1 ? "day best streak" : "days in a row, best streak")
             }
         }
+    }
+
+    @ViewBuilder static func heatmap(_ r: Recap, _ p: [[Color]]) -> some View {
+        CardFrame(colors: p[0], year: r.year, sample: r.isSample) {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Every day I moved").font(.system(size: 30, weight: .black, design: .rounded))
+                Heatmap(recap: r)
+                BigStat(value: Fmt.number(Double(r.activeDays)), label: "active days", size: 72)
+            }
+        }
+    }
+
+    /// One image with every card on it, for people who post a single picture.
+    @ViewBuilder static func collage(_ r: Recap, _ p: [[Color]], images: [UIImage]) -> some View {
+        let rows: [[UIImage]] = stride(from: 0, to: min(images.count, 6), by: 3).map { Array(images[$0..<min($0 + 3, images.count)]) }
+        CardFrame(colors: p[4], year: r.year, sample: r.isSample) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(rows.indices, id: \.self) { i in
+                    HStack(spacing: 8) {
+                        ForEach(rows[i].indices, id: \.self) { j in
+                            Image(uiImage: rows[i][j]).resizable().aspectRatio(9.0 / 16.0, contentMode: .fit)
+                                .frame(width: 93).clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The Pro extras: the year heatmap, and a collage of the free cards plus the heatmap.
+    @MainActor static func renderPro(_ r: Recap, theme: Theme = themes[0], free: [UIImage]) -> [UIImage] {
+        let p = theme.palettes
+        var out: [UIImage] = []
+        let heat = ImageRenderer(content: heatmap(r, p).environment(\.colorScheme, .light))
+        heat.scale = 3
+        if let image = heat.uiImage { out.append(image) }
+        let all = ImageRenderer(content: collage(r, p, images: free + out).environment(\.colorScheme, .light))
+        all.scale = 3
+        if let image = all.uiImage { out.append(image) }
+        return out
     }
 
     /// All cards for a recap, rendered to images for display and sharing.

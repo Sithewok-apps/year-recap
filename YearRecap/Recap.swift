@@ -32,6 +32,10 @@ struct Recap {
     let bestMonth: String?
     let bestMonthCount: Int
     let favoriteWeekday: String?
+    /// Workouts per calendar day, keyed month * 100 + day (for the year heatmap).
+    let dayCounts: [Int: Int]
+    /// Number of days in each of the 12 months of this year.
+    let daysInMonth: [Int]
 
     static func make(year: Int, workouts: [WorkoutSummary], calendar: Calendar = .current) -> Recap {
         let days = Set(workouts.map { calendar.startOfDay(for: $0.start) }).sorted()
@@ -64,6 +68,17 @@ struct Recap {
         let best = byMonth.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }
         let weekday = byWeekday.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }
 
+        var dayCounts: [Int: Int] = [:]
+        for w in workouts {
+            let c = calendar.dateComponents([.month, .day], from: w.start)
+            dayCounts[(c.month ?? 0) * 100 + (c.day ?? 0), default: 0] += 1
+        }
+        let daysInMonth: [Int] = (1...12).map { month in
+            guard let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
+                  let range = calendar.range(of: .day, in: .month, for: first) else { return 31 }
+            return range.count
+        }
+
         return Recap(
             isSample: false,
             year: year,
@@ -77,7 +92,9 @@ struct Recap {
             longest: workouts.max { $0.duration < $1.duration },
             bestMonth: best.map { calendar.monthSymbols[$0.key - 1] },
             bestMonthCount: best?.value ?? 0,
-            favoriteWeekday: weekday.map { calendar.weekdaySymbols[$0.key - 1] }
+            favoriteWeekday: weekday.map { calendar.weekdaySymbols[$0.key - 1] },
+            dayCounts: dayCounts,
+            daysInMonth: daysInMonth
         )
     }
 }

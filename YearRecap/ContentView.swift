@@ -14,14 +14,21 @@ struct ContentView: View {
     @State private var year = Calendar.current.component(.year, from: .now)
     @State private var phase: Phase = .start
     @State private var recap: Recap?
-    @State private var images: [UIImage] = []
+    @State private var images: [UIImage] = []       // the five free cards
+    @State private var proImages: [UIImage] = []    // heatmap and collage
     @State private var theme = 0
     @State private var page = 0
     @State private var showUnlock = false
+    @State private var videoURL: URL?
+    @State private var videoProgress: Double?
+    @State private var videoTask: Task<Void, Never>?
     private let loader = HealthLoader()
 
     private var thisYear: Int { Calendar.current.component(.year, from: .now) }
     private var years: [Int] { [thisYear, thisYear - 1, thisYear - 2] }
+    /// Pro extras are shown (locked or unlocked) only when Pro is owned or can be bought.
+    private var proVisible: Bool { store.isPro || store.product != nil }
+    private var pageCount: Int { images.count + (proVisible ? proImages.count : 0) }
 
     var body: some View {
         NavigationStack {
@@ -88,6 +95,14 @@ struct ContentView: View {
         }
     }
 
+    private func image(at index: Int) -> UIImage? {
+        if images.indices.contains(index) { return images[index] }
+        let pro = index - images.count
+        return proImages.indices.contains(pro) ? proImages[pro] : nil
+    }
+
+    private func isLocked(_ index: Int) -> Bool { index >= images.count && !store.isPro }
+
     private var cards: some View {
         VStack(spacing: 12) {
             if recap?.isSample == true {
@@ -97,16 +112,16 @@ struct ContentView: View {
                     Button("Use my data") { load() }.font(.footnote.bold())
                 }
             }
+
             TabView(selection: $page) {
-                ForEach(images.indices, id: \.self) { i in
-                    Image(uiImage: images[i]).resizable().scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 16)).shadow(radius: 6).padding(.horizontal, 8).tag(i)
+                ForEach(0..<pageCount, id: \.self) { i in
+                    cardPage(i).tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
 
-            if store.isPro || store.product != nil {
+            if proVisible {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Cards.themes.indices, id: \.self) { i in
@@ -123,13 +138,59 @@ struct ContentView: View {
                 }
             }
 
-            if images.indices.contains(page) {
-                let image = Image(uiImage: images[page])
-                ShareLink(item: image, preview: SharePreview("My \(String(year)) in sport", image: image)) {
+            if isLocked(page) {
+                Button { showUnlock = true } label: {
+                    Label("Unlock Year Recap Pro", systemImage: "lock.open").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+            } else if let current = image(at: page) {
+                let picture = Image(uiImage: current)
+                ShareLink(item: picture, preview: SharePreview("My \(String(year)) in sport", image: picture)) {
                     Label("Share this card", systemImage: "square.and.arrow.up").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
             }
+
+            if proVisible { videoRow }
+        }
+    }
+
+    @ViewBuilder private func cardPage(_ index: Int) -> some View {
+        if let picture = image(at: index) {
+            if isLocked(index) {
+                ZStack {
+                    Image(uiImage: picture).resizable().scaledToFit().blur(radius: 14)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                    VStack(spacing: 10) {
+                        Image(systemName: "lock.fill").font(.largeTitle)
+                        Text("In Year Recap Pro").font(.headline)
+                        Button("Unlock") { showUnlock = true }.buttonStyle(.borderedProminent)
+                    }
+                    .padding(20)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+                .padding(.horizontal, 8)
+            } else {
+                Image(uiImage: picture).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 16)).shadow(radius: 6).padding(.horizontal, 8)
+            }
+        }
+    }
+
+    @ViewBuilder private var videoRow: some View {
+        if let progress = videoProgress {
+            ProgressView(value: progress) { Text("Making your video…").font(.footnote) }
+        } else if let url = videoURL {
+            ShareLink(item: url, preview: SharePreview("My \(String(year)) in sport")) {
+                Label("Share my video", systemImage: "play.rectangle.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+            }
+            .buttonStyle(.bordered)
+        } else {
+            Button { makeVideo() } label: {
+                Label(store.isPro ? "Make my video" : "Make my video (Pro)", systemImage: store.isPro ? "film" : "lock.fill")
+                    .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+            }
+            .buttonStyle(.bordered)
         }
     }
 
@@ -138,6 +199,8 @@ struct ContentView: View {
             Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(.tint).padding(.top, 30)
             Text("Year Recap Pro").font(.title.bold())
             VStack(alignment: .leading, spacing: 10) {
+                Label("An animated video of your year", systemImage: "film")
+                Label("Year heatmap and whole-year collage", systemImage: "square.grid.3x3.fill")
                 Label("Recaps for past years", systemImage: "calendar")
                 Label("Four extra card themes", systemImage: "paintpalette")
                 Label("One-time purchase, no subscription", systemImage: "checkmark.seal")
@@ -159,7 +222,7 @@ struct ContentView: View {
             Button("Restore purchase") { Task { await store.restore() } }.font(.footnote)
         }
         .padding()
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 
     private func message(_ title: String, _ detail: String) -> some View {
@@ -180,9 +243,34 @@ struct ContentView: View {
         phase = .ready
     }
 
+    /// Draws every card again (after loading, or a theme change) and forgets any video made from the old ones.
     private func rerender() {
         guard let recap else { return }
+        videoTask?.cancel()
+        videoTask = nil
+        videoURL = nil
+        videoProgress = nil
         images = Cards.render(recap, theme: Cards.themes[theme])
+        proImages = Cards.renderPro(recap, theme: Cards.themes[theme], free: images)
+        if page >= pageCount { page = 0 }
+    }
+
+    private func makeVideo() {
+        guard store.isPro else { showUnlock = true; return }
+        guard let recap, videoProgress == nil else { return }
+        let chosen = Cards.themes[theme]
+        videoProgress = 0
+        videoTask = Task {
+            do {
+                let url = try await VideoMaker.make(recap: recap, theme: chosen) { done in videoProgress = done }
+                if !Task.isCancelled { videoURL = url }
+            } catch is CancellationError {
+                // a newer render replaced this one
+            } catch {
+                if !Task.isCancelled { store.message = error.localizedDescription }
+            }
+            if !Task.isCancelled { videoProgress = nil }
+        }
     }
 
     private func load() {

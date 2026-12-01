@@ -27,6 +27,9 @@ Every card is sized for stories and posts. Tap Share to post it, send it or save
 Free for this year, with no account and no ads.
 
 Year Recap Pro, a one-time purchase:
+• An animated video of your year, ready for Reels and TikTok
+• Year heatmap: every day you moved, on one card
+• Your whole year in one image
 • Recaps for past years
 • Four extra card themes
 
@@ -49,7 +52,7 @@ year in review,workout,recap,fitness,running,cycling,stats,wrapped,summary,share
 
 **App Review Information:**
 - Sign-in required: No.
-- Notes: "The app reads workouts from Apple Health (read-only) and turns them into shareable summary cards. If the review device has no workouts, tap 'See a sample recap' on the first screen to see the cards with example data (clearly labelled SAMPLE). The in-app purchase 'Year Recap Pro' unlocks past years and extra card themes; it appears under the year menu (calendar icon) and the theme buttons."
+- Notes: "The app reads workouts from Apple Health (read-only) and turns them into shareable summary cards. If the review device has no workouts, tap 'See a sample recap' on the first screen to see the cards with example data (clearly labelled SAMPLE). The in-app purchase 'Year Recap Pro' unlocks an animated video of the year, a heatmap card, a collage, past years and extra card themes. Swipe past the fifth card to see the locked cards, or tap 'Make my video (Pro)'."
 
 **Screenshots** (required: 6.9-inch iPhone, 1320 × 2868 or 1290 × 2796; 3–5 is plenty):
 1. The intro screen.
@@ -59,4 +62,4 @@ year in review,workout,recap,fitness,running,cycling,stats,wrapped,summary,share
 5. The share sheet open on a card.
 Take them on an iPhone 15/16/17 Pro Max or Plus (6.7–6.9 inch). On a smaller iPhone, tell HQ and it will make them from the simulator instead.
 
-**In-app purchase** (Monetization → In-App Purchases → +): Non-Consumable, reference name "Year Recap Pro", product ID `com.sithewok.yearrecap.pro`, price $2.99, display name "Year Recap Pro", description "Past years and extra card themes". Review screenshot: the Pro unlock sheet. Then attach it to version 1.0 when submitting.
+**In-app purchase** (Monetization → In-App Purchases → +): Non-Consumable, reference name "Year Recap Pro", product ID `com.sithewok.yearrecap.pro`, price $2.99, display name "Year Recap Pro", description "Video, heatmap, collage and more". Review screenshot: the Pro unlock sheet. Then attach it to version 1.0 when submitting.
