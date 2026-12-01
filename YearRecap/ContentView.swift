@@ -14,8 +14,12 @@ struct ContentView: View {
     @State private var year = Calendar.current.component(.year, from: .now)
     @State private var phase: Phase = .start
     @State private var recap: Recap?
-    @State private var images: [UIImage] = []       // the five free cards
-    @State private var proImages: [UIImage] = []    // heatmap and collage
+    @State private var images: [UIImage] = []       // the free cards, then the collage of them
+    @State private var proImages: [UIImage] = []    // this year vs last year, heatmap
+    @State private var workouts: [WorkoutSummary] = []
+    @State private var lastYearWorkouts: [WorkoutSummary] = []
+    @State private var hiddenKinds: Set<String> = []  // Pro: activities left out of the recap
+    @State private var showActivities = false
     @State private var theme = 0
     @State private var page = 0
     @State private var showUnlock = false
@@ -48,6 +52,7 @@ struct ContentView: View {
                 ToolbarItem(placement: .topBarTrailing) { yearMenu }
             }
             .sheet(isPresented: $showUnlock) { unlockSheet }
+            .sheet(isPresented: $showActivities) { activitiesSheet }
             .alert("Year Recap", isPresented: Binding(get: { store.message != nil && !showUnlock }, set: { if !$0 { store.message = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(store.message ?? "") }
@@ -131,6 +136,14 @@ struct ContentView: View {
             if proVisible {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        if !allKinds.isEmpty {
+                            Button {
+                                if store.isPro { showActivities = true } else { showUnlock = true }
+                            } label: {
+                                Label("Activities", systemImage: store.isPro ? "slider.horizontal.3" : "lock.fill").font(.subheadline)
+                            }
+                            .buttonStyle(.bordered)
+                        }
                         ForEach(Cards.themes.indices, id: \.self) { i in
                             let locked = i > 0 && !store.isPro
                             Button {
@@ -207,7 +220,9 @@ struct ContentView: View {
             Text("Year Recap Pro").font(.title.bold())
             VStack(alignment: .leading, spacing: 10) {
                 Label("An animated video of your year", systemImage: "film")
-                Label("Year heatmap and whole-year collage", systemImage: "square.grid.3x3.fill")
+                Label("This year vs last year", systemImage: "arrow.up.right")
+                Label("Choose which activities count", systemImage: "slider.horizontal.3")
+                Label("Year heatmap: every day you moved", systemImage: "square.grid.3x3.fill")
                 Label("Recaps for past years", systemImage: "calendar")
                 Label("Four extra card themes", systemImage: "paintpalette")
                 Label("One-time purchase, no subscription", systemImage: "checkmark.seal")
@@ -236,6 +251,33 @@ struct ContentView: View {
         } message: { Text(store.message ?? "") }
     }
 
+    /// Every activity in this year's workouts, most frequent first.
+    private var allKinds: [String] {
+        let counts = Dictionary(workouts.map { ($0.kind, 1) }, uniquingKeysWith: +)
+        return counts.keys.sorted { counts[$0, default: 0] != counts[$1, default: 0] ? counts[$0, default: 0] > counts[$1, default: 0] : $0 < $1 }
+    }
+
+    private var activitiesSheet: some View {
+        NavigationStack {
+            List {
+                Section(footer: Text("Turned-off activities are left out of every card and the video.")) {
+                    ForEach(allKinds, id: \.self) { kind in
+                        Toggle(kind, isOn: Binding(
+                            get: { !hiddenKinds.contains(kind) },
+                            set: { on in
+                                if on { hiddenKinds.remove(kind) } else if hiddenKinds.count < allKinds.count - 1 { hiddenKinds.insert(kind) }
+                                rebuild()
+                            }
+                        ))
+                    }
+                }
+            }
+            .navigationTitle("Activities")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showActivities = false } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
     private func message(_ title: String, _ detail: String) -> some View {
         VStack(spacing: 12) {
             Spacer()
@@ -249,9 +291,23 @@ struct ContentView: View {
 
     private func showSample() {
         page = 0
+        workouts = []
+        lastYearWorkouts = []
+        hiddenKinds = []
         recap = Recap.sample(year: year)
         rerender()
         phase = .ready
+    }
+
+    /// Rebuilds the recap from the loaded workouts, leaving out any activities the person turned off.
+    private func rebuild() {
+        guard !workouts.isEmpty else { return }
+        let keep = { (w: WorkoutSummary) in !hiddenKinds.contains(w.kind) }
+        var r = Recap.make(year: year, workouts: workouts.filter(keep))
+        let last = lastYearWorkouts.filter(keep)
+        if !last.isEmpty { r.lastYear = Recap.make(year: year - 1, workouts: last).totals }
+        recap = r
+        rerender()
     }
 
     /// Draws every card again (after loading, or a theme change) and forgets any video made from the old ones.
@@ -261,8 +317,9 @@ struct ContentView: View {
         videoTask = nil
         videoURL = nil
         videoProgress = nil
-        images = Cards.render(recap, theme: Cards.themes[theme])
-        proImages = Cards.renderPro(recap, theme: Cards.themes[theme], free: images)
+        let free = Cards.render(recap, theme: Cards.themes[theme])
+        images = free + [Cards.renderCollage(recap, theme: Cards.themes[theme], cards: free)].compactMap { $0 }
+        proImages = Cards.renderPro(recap, theme: Cards.themes[theme])
         if page >= pageCount { page = 0 }
     }
 
@@ -292,11 +349,14 @@ struct ContentView: View {
         let y = year
         Task {
             do {
-                let workouts = try await loader.workouts(in: y)
+                let found = try await loader.workouts(in: y)
+                let before = (try? await loader.workouts(in: y - 1)) ?? []   // for the Pro comparison; optional
                 guard y == year else { return }   // the person picked another year while this one loaded
-                if workouts.isEmpty { phase = .empty; return }
-                recap = Recap.make(year: y, workouts: workouts)
-                rerender()
+                if found.isEmpty { phase = .empty; return }
+                workouts = found
+                lastYearWorkouts = before
+                hiddenKinds = []
+                rebuild()
                 phase = .ready
             } catch {
                 if y == year { phase = .failed(error.localizedDescription) }

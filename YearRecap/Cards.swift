@@ -155,7 +155,7 @@ enum Cards {
             VStack(alignment: .leading, spacing: 24) {
                 Text("My rhythm").font(.system(size: 30, weight: .black, design: .rounded))
                 if let m = r.bestMonth { BigStat(value: m, label: "best month · \(r.bestMonthCount) workouts", size: 56) }
-                if let d = r.favoriteWeekday { BigStat(value: d, label: "favourite day to move", size: 56) }
+                if let d = r.favoriteWeekday { BigStat(value: d, label: "most active weekday", size: 56) }
             }
         }
     }
@@ -197,17 +197,57 @@ enum Cards {
         }
     }
 
-    /// The Pro extras: the year heatmap, and a collage of the free cards plus the heatmap.
-    @MainActor static func renderPro(_ r: Recap, theme: Theme = themes[0], free: [UIImage]) -> [UIImage] {
+    static func change(_ now: Double, _ before: Double) -> String {
+        guard before > 0 else { return now > 0 ? "new" : "–" }
+        let pct = Int(((now - before) / before * 100).rounded())
+        return pct > 0 ? "+\(pct)%" : (pct < 0 ? "\(pct)%" : "same")
+    }
+
+    /// (label, this year, last year); kilometres only when either year has distance.
+    static func comparisonRows(_ r: Recap, _ last: YearTotals) -> [(String, Double, Double)] {
+        var rows: [(String, Double, Double)] = [("workouts", Double(r.count), Double(last.count)), ("hours", r.hours, last.hours)]
+        if max(r.km, last.km) >= 1 { rows.append(("km", r.km, last.km)) }
+        rows.append(("active days", Double(r.activeDays), Double(last.activeDays)))
+        return rows
+    }
+
+    @ViewBuilder static func comparison(_ r: Recap, _ last: YearTotals, _ p: [[Color]]) -> some View {
+        let rows = comparisonRows(r, last)
+        CardFrame(colors: p[1], year: r.year, sample: r.isSample) {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("\(String(r.year)) vs \(String(last.year))").font(.system(size: 30, weight: .black, design: .rounded))
+                ForEach(rows.indices, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(Fmt.number(rows[i].1)).font(.system(size: 44, weight: .black, design: .rounded))
+                            Text(change(rows[i].1, rows[i].2)).font(.system(size: 24, weight: .heavy, design: .rounded)).opacity(0.9)
+                        }
+                        Text("\(rows[i].0) · \(Fmt.number(rows[i].2)) in \(String(last.year))")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded)).opacity(0.85)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The free extra: every free card on one image, for people who post a single picture.
+    @MainActor static func renderCollage(_ r: Recap, theme: Theme = themes[0], cards: [UIImage]) -> UIImage? {
+        let renderer = ImageRenderer(content: collage(r, theme.palettes, images: cards).environment(\.colorScheme, .light))
+        renderer.scale = 3
+        return renderer.uiImage
+    }
+
+    /// The Pro cards: this year vs last year (when Health has last year), and the year heatmap.
+    @MainActor static func renderPro(_ r: Recap, theme: Theme = themes[0]) -> [UIImage] {
         let p = theme.palettes
-        var out: [UIImage] = []
-        let heat = ImageRenderer(content: heatmap(r, p).environment(\.colorScheme, .light))
-        heat.scale = 3
-        if let image = heat.uiImage { out.append(image) }
-        let all = ImageRenderer(content: collage(r, p, images: free + out).environment(\.colorScheme, .light))
-        all.scale = 3
-        if let image = all.uiImage { out.append(image) }
-        return out
+        var views: [AnyView] = []
+        if let last = r.lastYear, last.count > 0 { views.append(AnyView(comparison(r, last, p))) }
+        views.append(AnyView(heatmap(r, p)))
+        return views.compactMap { v in
+            let renderer = ImageRenderer(content: v.environment(\.colorScheme, .light))
+            renderer.scale = 3
+            return renderer.uiImage
+        }
     }
 
     /// All cards for a recap, rendered to images for display and sharing.

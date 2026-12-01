@@ -4,7 +4,7 @@ Paste these into App Store Connect → the app → **App Store** tab (version 1.
 
 **Name** (already set): Year Recap: Sport Cards
 
-**Subtitle** (30 characters max): Your year of workouts, shared
+**Subtitle** (30 characters max): Workout year in review cards
 
 **Category:** Health & Fitness (primary). Secondary: Lifestyle.
 
@@ -19,17 +19,18 @@ Year Recap reads the workouts already in Apple Health, from your Apple Watch, iP
 • Totals: workouts, hours moving, kilometres and calories
 • Your top three activities
 • Your longest session of the year
-• Your rhythm: best month and favourite day to move
+• Your rhythm: best month and most active weekday
 • Showing up: active days and your best streak
 
-Every card is sized for stories and posts. Tap Share to post it, send it or save it to Photos.
+Every card is sized for stories and posts, plus your whole year on one image. Tap Share to post it, send it or save it to Photos.
 
 Free for this year, with no account and no ads.
 
 Year Recap Pro, a one-time purchase:
 • An animated video of your year, ready for Reels and TikTok
+• This year vs last year: more workouts? more hours? more consistent?
+• Choose which activities count (leave out the dog walks, keep the runs)
 • Year heatmap: every day you moved, on one card
-• Your whole year in one image
 • Recaps for past years
 • Four extra card themes
 
@@ -52,7 +53,7 @@ year in review,workout,recap,fitness,running,cycling,stats,wrapped,summary,share
 
 **App Review Information:**
 - Sign-in required: No.
-- Notes: "The app reads workouts from Apple Health (read-only) and turns them into shareable summary cards. If the review device has no workouts, tap 'See a sample recap' on the first screen to see the cards with example data (clearly labelled SAMPLE). The in-app purchase 'Year Recap Pro' unlocks an animated video of the year, a heatmap card, a collage, past years and extra card themes. Swipe past the fifth card to see the locked cards, or tap 'Make my video (Pro)'."
+- Notes: "The app reads workouts from Apple Health (read-only) and turns them into shareable summary cards. If the review device has no workouts, tap 'See a sample recap' on the first screen to see the cards with example data (clearly labelled SAMPLE). The in-app purchase 'Year Recap Pro' unlocks an animated video of the year, a this-year-vs-last-year card, choosing which activities count, a heatmap card, past years and extra card themes. Swipe past the collage to see the locked cards, or tap 'Make my video (Pro)' or 'Activities'."
 
 **Screenshots** (required: 6.9-inch iPhone, 1320 × 2868 or 1290 × 2796; 3–5 is plenty):
 1. The intro screen.
@@ -62,4 +63,4 @@ year in review,workout,recap,fitness,running,cycling,stats,wrapped,summary,share
 5. The share sheet open on a card.
 Take them on an iPhone 15/16/17 Pro Max or Plus (6.7–6.9 inch). On a smaller iPhone, tell HQ and it will make them from the simulator instead.
 
-**In-app purchase** (Monetization → In-App Purchases → +): Non-Consumable, reference name "Year Recap Pro", product ID `com.sithewok.yearrecap.pro`, price $2.99, display name "Year Recap Pro", description "Video, heatmap, collage and more". Review screenshot: the Pro unlock sheet. Then attach it to version 1.0 when submitting.
+**In-app purchase** (Monetization → In-App Purchases → +): Non-Consumable, reference name "Year Recap Pro", product ID `com.sithewok.yearrecap.pro`, price $2.99, display name "Year Recap Pro", description "Video, year vs year, activity choice, heatmap". Review screenshot: the Pro unlock sheet. Then attach it to version 1.0 when submitting.
