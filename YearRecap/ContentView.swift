@@ -84,11 +84,19 @@ struct ContentView: View {
                 Text("Make my \(String(year)) recap").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
+            Button("See a sample recap") { showSample() }.font(.subheadline)
         }
     }
 
     private var cards: some View {
         VStack(spacing: 12) {
+            if recap?.isSample == true {
+                HStack {
+                    Text("Sample data. Make your own from Apple Health.").font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Use my data") { load() }.font(.footnote.bold())
+                }
+            }
             TabView(selection: $page) {
                 ForEach(images.indices, id: \.self) { i in
                     Image(uiImage: images[i]).resizable().scaledToFit()
@@ -160,8 +168,16 @@ struct ContentView: View {
             Text(title).font(.title3.bold())
             Text(detail).multilineTextAlignment(.center).foregroundStyle(.secondary)
             Button("Try again") { load() }.buttonStyle(.bordered)
+            Button("See a sample recap") { showSample() }.font(.subheadline)
             Spacer()
         }
+    }
+
+    private func showSample() {
+        page = 0
+        recap = Recap.sample(year: year)
+        rerender()
+        phase = .ready
     }
 
     private func rerender() {
