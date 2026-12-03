@@ -8,6 +8,24 @@ lane :listing do
     issuer_id: ENV["ASC_ISSUER_ID"],
     key_content: ENV["ASC_KEY_CONTENT"]
   )
+  # A brand-new app has no "App Review Information" record yet, and deliver stops without one. Create it first.
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+    key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key: ENV["ASC_KEY_CONTENT"]
+  )
+  app = Spaceship::ConnectAPI::App.find(ENV["APP_IDENTIFIER"])
+  version = app.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+  UI.user_error!("No editable App Store version found for #{ENV['APP_IDENTIFIER']}") if version.nil?
+  detail = begin
+    version.fetch_app_store_review_detail
+  rescue StandardError
+    nil
+  end
+  if detail.nil?
+    notes = File.read(File.join(__dir__, "metadata", "review_information", "notes.txt")).strip
+    version.create_app_store_review_detail(attributes: { "notes" => notes, "demo_account_required" => false })
+    UI.success("Created the App Review Information record")
+  end
+
   shots = Dir[File.join(__dir__, "screenshots", "**", "*.png")]
   deliver(
     api_key: key,
