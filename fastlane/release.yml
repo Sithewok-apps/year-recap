@@ -8,7 +8,7 @@ app:
   price: 0                          # free
   base_territory: USA
   territories: [USA, CAN, GBR, AUS, NZL, IND, SGP, ZAF]   # sold here and nowhere else (no EU countries)
-  copyright: "2026 Sithewok Apps"
+  copyright: ""   # legal owner; leave empty while apps are sold under a personal name (typed by hand or STORE_COPYRIGHT secret)
   uses_third_party_content: false
 
 # Every question is answered "none" / "no" (rating 4+), as APP_STORE.md says.

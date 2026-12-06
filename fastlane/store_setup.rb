@@ -104,7 +104,7 @@ module StoreSetup
     app = raw["app"] || {}
     unknown = app.keys - %w[bundle_id version price base_territory territories copyright uses_third_party_content]
     raise ConfigError, "release.yml app: unknown keys #{unknown.join(', ')}" unless unknown.empty?
-    %w[bundle_id version copyright].each do |k|
+    %w[bundle_id version].each do |k|
       raise ConfigError, "release.yml app.#{k} is required" if app[k].to_s.strip.empty?
     end
 
@@ -112,7 +112,9 @@ module StoreSetup
       "bundle_id" => app["bundle_id"].to_s, "version" => app["version"].to_s,
       "price" => money(app.fetch("price", 0)), "base_territory" => (app["base_territory"] || "USA").to_s,
       "territories" => (app["territories"] || DEFAULT_TERRITORIES).map(&:to_s).uniq,
-      "copyright" => app["copyright"].to_s,
+      # The copyright line names the legal owner (a person until the company exists). Kept out of the
+      # public repo: set it in release.yml only for a company, or with the optional STORE_COPYRIGHT secret.
+      "copyright" => (ENV["STORE_COPYRIGHT"].to_s.strip.empty? ? app["copyright"].to_s : ENV["STORE_COPYRIGHT"].to_s.strip),
       "uses_third_party_content" => app.fetch("uses_third_party_content", false),
       "age_rating" => raw["age_rating"] || {},
       "data_collected" => (raw["privacy"] || {}).fetch("data_collected", false),
@@ -525,6 +527,10 @@ module StoreSetup
       end
 
       have = @c.get("/v1/appStoreVersions/#{@ids[:version]}").dig("data", "attributes", "copyright")
+      if @cfg["copyright"].strip.empty?
+        return ok("Copyright: #{have}") unless have.to_s.strip.empty?
+        return manual("Copyright: type the year and the legal owner's name on the version page (or set the STORE_COPYRIGHT secret)")
+      end
       return ok("Copyright: #{have}") if have == @cfg["copyright"]
 
       change("Copyright: set #{@cfg['copyright'].inspect} (now #{have.inspect})") do

@@ -49,6 +49,7 @@ jobs:
           REVIEW_LAST_NAME: ${{ secrets.REVIEW_LAST_NAME }}
           REVIEW_PHONE: ${{ secrets.REVIEW_PHONE }}
           REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          STORE_COPYRIGHT: ${{ secrets.STORE_COPYRIGHT }}
         run: fastlane setup_store
       - name: Status after (read-only)
         if: ${{ !inputs.dry_run }}
