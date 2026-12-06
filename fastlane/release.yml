@@ -1,0 +1,39 @@
+# Store setup for Year Recap: Sport Cards. Facts come from APP_STORE.md.
+# The "Store setup" workflow reads this file. Nothing here is secret. Do not put the review
+# contact's name, phone or e-mail in this file.
+
+app:
+  bundle_id: com.sithewok.yearrecap
+  version: "1.0"                    # must match the editable version in App Store Connect
+  price: 0                          # free
+  base_territory: USA
+  territories: [USA, CAN, GBR, AUS, NZL, IND, SGP, ZAF]   # sold here and nowhere else (no EU countries)
+  copyright: "2026 Sithewok Apps"
+  uses_third_party_content: false
+
+# Every question is answered "none" / "no" (rating 4+), as APP_STORE.md says.
+# Owner to confirm once: Apple now also asks "health or wellness topics" (yes/no). This app shows the
+# user's own workout totals; if Apple's wording covers that, add `healthOrWellnessTopics: true` here.
+age_rating: {}
+
+privacy:
+  data_collected: false             # Apple's API cannot set this; the checklist reminds the owner
+
+screenshots:
+  required: [APP_IPHONE_67]         # the 6.7 / 6.9 inch iPhone set (1290 x 2796 or 1320 x 2868)
+
+in_app_purchases:
+  - product_id: com.sithewok.yearrecap.pro
+    type: NON_CONSUMABLE
+    reference_name: Year Recap Pro
+    family_sharable: false
+    price: 2.99                     # US dollars; other countries follow Apple's automatic prices
+    review_note: >-
+      Year Recap Pro is a one-time purchase. To reach it, tap "See a sample recap", swipe past the
+      collage to the locked cards, or tap "Make my video (Pro)" or "Activities".
+    # Add when the picture of the Pro unlock sheet is in the repo:
+    # review_screenshot: fastlane/iap/pro.png
+    localizations:
+      en-US:
+        name: Year Recap Pro
+        description: Video, year vs year, activity choice, heatmap

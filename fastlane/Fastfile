@@ -1,6 +1,11 @@
-# Uploads the App Store listing (text, links, categories, review notes, screenshots) from this folder.
-# It never submits for review and never uploads a build. Run it from the "Listing" workflow.
+# Three lanes. None of them submits for review, releases, deletes anything or uploads a build.
+#   listing     - uploads the listing (text, links, categories, review notes, screenshots). "Listing" workflow.
+#   status      - read-only checklist of what is done and what is missing before submission.
+#   setup_store - price, countries, age rating, copyright, in-app purchases, build. Reads fastlane/release.yml.
+#                 Changes nothing unless DRY_RUN=false. "Store setup" workflow.
 default_platform(:ios)
+
+require File.join(__dir__, "store_setup.rb")
 
 lane :listing do
   key = app_store_connect_api_key(
@@ -40,4 +45,98 @@ lane :listing do
     submit_for_review: false,
     run_precheck_before_submit: false
   )
+end
+
+# ---- Store setup ------------------------------------------------------------------------------------
+
+# Signs in, finds the app and its editable version, and returns everything the two lanes below need.
+# Reading goes through fastlane's Spaceship; every change goes through StoreSetup::Client#write.
+def store_context(mode)
+  %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_CONTENT].each do |name|
+    UI.user_error!("The secret #{name} is not set") if ENV[name].to_s.empty?
+  end
+  cfg = StoreSetup.load_config(File.join(__dir__, "release.yml"))
+  token = Spaceship::ConnectAPI::Token.create(
+    key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key: ENV["ASC_KEY_CONTENT"]
+  )
+  Spaceship::ConnectAPI.token = token
+  ios = Spaceship::ConnectAPI::Platform::IOS
+
+  app = Spaceship::ConnectAPI::App.find(cfg["bundle_id"])
+  UI.user_error!("No app with bundle id #{cfg['bundle_id']} in App Store Connect. Create the app record first.") if app.nil?
+  version = app.get_edit_app_store_version(platform: ios)
+  UI.user_error!("No editable App Store version found for #{cfg['bundle_id']}") if version.nil?
+  if version.version_string != cfg["version"]
+    UI.user_error!("release.yml says version #{cfg['version']} but the editable version in App Store Connect is " \
+                   "#{version.version_string}. Fix release.yml (this lane never changes a version number).")
+  end
+  info = app.fetch_edit_app_info || app.fetch_latest_app_info
+
+  builds = Spaceship::ConnectAPI::Build.all(
+    app_id: app.id, version: cfg["version"], platform: ios, processing_states: "VALID", limit: 20
+  ).reject(&:expired)
+  newest = builds.max_by { |b| b.uploaded_date.to_s }
+  facts = {
+    current_build: version.build && { id: version.build.id, number: version.build.version },
+    newest_build: newest && { id: newest.id, number: newest.version }
+  }
+  if mode == :status
+    facts[:localizations] = version.get_app_store_version_localizations.map do |loc|
+      counts = loc.get_app_screenshot_sets.to_h { |set| [set.screenshot_display_type, Array(set.app_screenshots).size] }
+      { locale: loc.locale, description: loc.description, keywords: loc.keywords, support_url: loc.support_url,
+        screenshots: counts }
+    end
+    facts[:info_localizations] = info.nil? ? [] : info.get_app_info_localizations.map do |loc|
+      { locale: loc.locale, name: loc.name, privacy_policy_url: loc.privacy_policy_url }
+    end
+    facts[:primary_category] = info&.primary_category&.id
+  end
+
+  client = StoreSetup::Client.new(
+    token: lambda {
+      token.refresh! if token.expired?
+      token.text
+    },
+    dry_run: mode == :status ? true : StoreSetup.dry_run?
+  )
+  StoreSetup::Runner.new(
+    client: client, cfg: cfg, mode: mode, facts: facts, root: File.expand_path("..", __dir__),
+    ids: { app: app.id, version: version.id, app_info: info&.id }
+  )
+end
+
+# Prints the checklist and, on GitHub, also puts it on the run's summary page.
+def store_report(runner)
+  text = runner.summary
+  UI.message("\n#{text}")
+  File.write(ENV["GITHUB_STEP_SUMMARY"], "```\n#{text}\n```\n", mode: "a") unless ENV["GITHUB_STEP_SUMMARY"].to_s.empty?
+end
+
+# Stops on the first problem with Apple's own words. Nothing is retried, so a half-finished run is safe to run again.
+def store_guard(runner_holder)
+  yield
+rescue StoreSetup::ApiError, StoreSetup::ConfigError => e
+  store_report(runner_holder[:runner]) if runner_holder[:runner]
+  UI.user_error!("Stopped. #{e.message}")
+end
+
+desc "Read-only: what is done and what is still missing before this version can be submitted"
+lane :status do
+  holder = {}
+  store_guard(holder) do
+    holder[:runner] = store_context(:status)
+    holder[:runner].run_status
+    store_report(holder[:runner])
+  end
+end
+
+desc "Price, countries, age rating, copyright, in-app purchases, build. Dry run unless DRY_RUN=false"
+lane :setup_store do
+  holder = {}
+  store_guard(holder) do
+    UI.important(StoreSetup.dry_run? ? "DRY RUN: nothing will be changed." : "LIVE RUN: changes will be made in App Store Connect.")
+    holder[:runner] = store_context(:setup)
+    holder[:runner].run_setup(attach_build: ENV["ATTACH_BUILD"].to_s.strip.downcase == "true")
+    store_report(holder[:runner])
+  end
 end

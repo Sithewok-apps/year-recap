@@ -1,0 +1,55 @@
+name: Store setup
+
+# Makes App Store Connect match fastlane/release.yml: price, countries, age rating, copyright,
+# in-app purchases and (when asked) the build. It never submits for review, releases or deletes.
+# With "dry_run" ticked (the default) it only prints what it would change.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: only show what would change"
+        type: boolean
+        default: true
+      attach_build:
+        description: "Attach the newest processed build to the version"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-setup
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      FASTLANE_HIDE_CHANGELOG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: gem install fastlane -N
+      - name: Status before (read-only)
+        run: fastlane status
+      - name: Store setup
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          ATTACH_BUILD: ${{ inputs.attach_build }}
+          # Optional. Add these secrets once to fill in the App Review contact; leave them out to type it by hand.
+          REVIEW_FIRST_NAME: ${{ secrets.REVIEW_FIRST_NAME }}
+          REVIEW_LAST_NAME: ${{ secrets.REVIEW_LAST_NAME }}
+          REVIEW_PHONE: ${{ secrets.REVIEW_PHONE }}
+          REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+        run: fastlane setup_store
+      - name: Status after (read-only)
+        if: ${{ !inputs.dry_run }}
+        run: fastlane status
