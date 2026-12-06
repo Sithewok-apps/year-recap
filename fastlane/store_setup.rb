@@ -177,7 +177,7 @@ module StoreSetup
     end
 
     # Follows links.next and returns { "data" => [...], "included" => [...] }.
-    def get_all(path, query = {}, missing_ok: false)
+    def get_all(path, query = {}, missing_ok = false)
       uri = URI::HTTPS.build(host: HOST, path: path, query: query.empty? ? nil : URI.encode_www_form(query))
       data = []
       included = []
@@ -400,7 +400,7 @@ module StoreSetup
       if sid
         cur_base = @c.get("/v1/appPriceSchedules/#{sid}/baseTerritory").dig("data", "id")
         prices = @c.get_all("/v1/appPriceSchedules/#{sid}/manualPrices",
-                            {"filter[territory]" => base, "include" => "appPricePoint,territory", "limit" => "200"}, missing_ok: true)
+                            {"filter[territory]" => base, "include" => "appPricePoint,territory", "limit" => "200"}, true)
         current, clean = price_in_force(prices, "appPricePoint", base)
         return ok("App price: #{usd(want)}, base territory #{base}") if cur_base == base && clean && current == want
       end
@@ -628,7 +628,7 @@ module StoreSetup
       if sid
         cur_base = @c.get("/v1/inAppPurchasePriceSchedules/#{sid}/baseTerritory", {}, missing_ok: true)&.dig("data", "id")
         prices = @c.get_all("/v1/inAppPurchasePriceSchedules/#{sid}/manualPrices",
-                            {"filter[territory]" => base, "include" => "inAppPurchasePricePoint,territory", "limit" => "200"}, missing_ok: true)
+                            {"filter[territory]" => base, "include" => "inAppPurchasePricePoint,territory", "limit" => "200"}, true)
         current, clean = price_in_force(prices, "inAppPurchasePricePoint", base)
         return ok("Purchase #{pid}: price #{usd(want['price'])}, base territory #{base}") if cur_base == base && clean && current == want["price"]
       end
