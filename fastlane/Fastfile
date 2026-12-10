@@ -26,10 +26,22 @@ lane :listing do
     nil
   end
   if detail.nil?
-    notes = File.read(File.join(__dir__, "metadata", "review_information", "notes.txt")).strip
+    notes = File.read(File.join(__dir__, "review_notes.txt")).strip
     version.create_app_store_review_detail(attributes: { "notes" => notes, "demo_account_required" => false })
     UI.success("Created the App Review Information record")
   end
+
+  # Apple rejects review info without a full contact, and the contact never goes in the repo.
+  # With the REVIEW_* secrets set, send notes + contact; otherwise send nothing here (review_notes.txt lives outside metadata/ so deliver never reads it on its own).
+  contact = %w[REVIEW_FIRST_NAME REVIEW_LAST_NAME REVIEW_PHONE REVIEW_EMAIL].map { |k| ENV[k].to_s.strip }
+  review_info = if contact.all? { |v| !v.empty? }
+                  { first_name: contact[0], last_name: contact[1], phone_number: contact[2], email_address: contact[3],
+                    notes: File.read(File.join(__dir__, "review_notes.txt")).strip,
+                    demo_required: false }
+                else
+                  UI.important("Review contact not set: skipping App Review Information (type it in App Store Connect)")
+                  {}
+                end
 
   shots = Dir[File.join(File.expand_path("screenshots", __dir__), "**", "*.png")]
   deliver(
@@ -38,6 +50,7 @@ lane :listing do
     app_version: ENV["APP_VERSION"],
     metadata_path: File.expand_path("metadata", __dir__),   # actions run from the repo root, so no relative paths
     screenshots_path: File.expand_path("screenshots", __dir__),
+    app_review_information: review_info,
     skip_binary_upload: true,
     skip_screenshots: shots.empty?,
     overwrite_screenshots: true,
