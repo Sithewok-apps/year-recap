@@ -80,18 +80,6 @@ def store_context(mode)
     current_build: version.build && { id: version.build.id, number: version.build.version },
     newest_build: newest && { id: newest.id, number: newest.version }
   }
-  if mode == :status
-    facts[:localizations] = version.get_app_store_version_localizations.map do |loc|
-      counts = loc.get_app_screenshot_sets.to_h { |set| [set.screenshot_display_type, Array(set.app_screenshots).size] }
-      { locale: loc.locale, description: loc.description, keywords: loc.keywords, support_url: loc.support_url,
-        screenshots: counts }
-    end
-    facts[:info_localizations] = info.nil? ? [] : info.get_app_info_localizations.map do |loc|
-      { locale: loc.locale, name: loc.name, privacy_policy_url: loc.privacy_policy_url }
-    end
-    facts[:primary_category] = info&.primary_category&.id
-  end
-
   client = StoreSetup::Client.new(
     token: lambda {
       token.refresh! if token.expired?
@@ -99,6 +87,27 @@ def store_context(mode)
     },
     dry_run: mode == :status ? true : StoreSetup.dry_run?
   )
+  # Status reads go straight to Apple's API (raw attributes), not through Spaceship's model objects.
+  if mode == :status
+    rows = client.get_all("/v1/appStoreVersions/#{version.id}/appStoreVersionLocalizations")["data"]
+    facts[:localizations] = rows.map do |row|
+      a = row["attributes"] || {}
+      sets = client.get_all("/v1/appStoreVersionLocalizations/#{row['id']}/appScreenshotSets",
+                            { "include" => "appScreenshots" })["data"]
+      counts = sets.to_h do |set|
+        [set.dig("attributes", "screenshotDisplayType"), Array(set.dig("relationships", "appScreenshots", "data")).size]
+      end
+      { locale: a["locale"], description: a["description"], keywords: a["keywords"], support_url: a["supportUrl"],
+        screenshots: counts }
+    end
+    facts[:info_localizations] = info.nil? ? [] : client.get_all("/v1/appInfos/#{info.id}/appInfoLocalizations")["data"].map do |row|
+      a = row["attributes"] || {}
+      { locale: a["locale"], name: a["name"], privacy_policy_url: a["privacyPolicyUrl"] }
+    end
+    facts[:primary_category] = info && client.get("/v1/appInfos/#{info.id}/relationships/primaryCategory",
+                                                  {}, missing_ok: true)&.dig("data", "id")
+  end
+
   StoreSetup::Runner.new(
     client: client, cfg: cfg, mode: mode, facts: facts, root: File.expand_path("..", __dir__),
     ids: { app: app.id, version: version.id, app_info: info&.id }
