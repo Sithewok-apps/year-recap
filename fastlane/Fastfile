@@ -31,13 +31,13 @@ lane :listing do
     UI.success("Created the App Review Information record")
   end
 
-  shots = Dir[File.join(__dir__, "screenshots", "**", "*.png")]
+  shots = Dir[File.join(File.expand_path("screenshots", __dir__), "**", "*.png")]
   deliver(
     api_key: key,
     app_identifier: ENV["APP_IDENTIFIER"],
     app_version: ENV["APP_VERSION"],
-    metadata_path: File.join(__dir__, "metadata"),
-    screenshots_path: File.join(__dir__, "screenshots"),
+    metadata_path: File.expand_path("metadata", __dir__),   # actions run from the repo root, so no relative paths
+    screenshots_path: File.expand_path("screenshots", __dir__),
     skip_binary_upload: true,
     skip_screenshots: shots.empty?,
     overwrite_screenshots: true,
