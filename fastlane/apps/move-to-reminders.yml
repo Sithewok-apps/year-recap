@@ -1,0 +1,14 @@
+# Prices for Move to Reminders (live app). Used only by the "Prices" workflow (fastlane prices).
+app:
+  bundle_id: com.sithewok.movetoreminders
+  version: "1.0"
+  price: 0
+  base_territory: USA
+  copyright: ""
+  uses_third_party_content: false
+
+in_app_purchases:
+  - product_id: com.sithewok.movetoreminders.pro
+    type: NON_CONSUMABLE
+    reference_name: Move to Reminders Pro
+    price: 2.99                     # owner decision 2026-12-10 (was 4.99)

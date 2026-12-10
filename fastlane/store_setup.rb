@@ -297,6 +297,23 @@ module StoreSetup
       self
     end
 
+    # Prices only: for an app that is already live (no editable version needed). Changes nothing else.
+    def run_prices
+      return ok("In-app purchases: none listed") if @cfg["iaps"].empty?
+
+      @cfg["iaps"].each do |want|
+        pid = want["product_id"]
+        found = @c.get_all("/v1/apps/#{@ids[:app]}/inAppPurchasesV2", { "filter[productId]" => pid, "limit" => "200" })["data"]
+        iap = found.find { |i| i.dig("attributes", "productId") == pid }
+        if iap.nil?
+          manual("Purchase #{pid}: not found; the prices run only changes purchases that already exist")
+          next
+        end
+        iap_price(want, iap["id"])
+      end
+      self
+    end
+
     def run_status
       listing_text
       screenshots

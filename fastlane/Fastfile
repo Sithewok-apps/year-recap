@@ -140,3 +140,37 @@ lane :setup_store do
     store_report(holder[:runner])
   end
 end
+
+desc "Prices only, for any app in the account, live apps included. Config: PRICES_CONFIG (default release.yml). Dry run unless DRY_RUN=false"
+lane :prices do
+  holder = {}
+  store_guard(holder) do
+    UI.important(StoreSetup.dry_run? ? "DRY RUN: nothing will be changed." : "LIVE RUN: prices will be changed in App Store Connect.")
+    %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_CONTENT].each do |name|
+      UI.user_error!("The secret #{name} is not set") if ENV[name].to_s.empty?
+    end
+    rel = ENV["PRICES_CONFIG"].to_s.strip
+    rel = "release.yml" if rel.empty?
+    UI.user_error!("PRICES_CONFIG must be a file name inside fastlane/") if rel.include?("..") || rel.start_with?("/")
+    cfg = StoreSetup.load_config(File.join(__dir__, rel))
+    token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key: ENV["ASC_KEY_CONTENT"]
+    )
+    Spaceship::ConnectAPI.token = token
+    app = Spaceship::ConnectAPI::App.find(cfg["bundle_id"])
+    UI.user_error!("No app with bundle id #{cfg['bundle_id']} in App Store Connect") if app.nil?
+    client = StoreSetup::Client.new(
+      token: lambda {
+        token.refresh! if token.expired?
+        token.text
+      },
+      dry_run: StoreSetup.dry_run?
+    )
+    holder[:runner] = StoreSetup::Runner.new(
+      client: client, cfg: cfg, mode: :setup, facts: {}, root: File.expand_path("..", __dir__),
+      ids: { app: app.id, version: nil, app_info: nil }
+    )
+    holder[:runner].run_prices
+    store_report(holder[:runner])
+  end
+end

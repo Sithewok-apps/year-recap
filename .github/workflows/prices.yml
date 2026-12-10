@@ -1,0 +1,44 @@
+name: Prices
+
+# Changes in-app purchase prices for one app in the account (live apps included) to match a file in
+# fastlane/apps/. It changes nothing else, never submits and never deletes. Dry run by default.
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "File in fastlane/ with the prices (for example apps/move-to-reminders.yml)"
+        type: string
+        default: release.yml
+      dry_run:
+        description: "Dry run: only show what would change"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-setup
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      FASTLANE_HIDE_CHANGELOG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: gem install fastlane -N
+      - name: Prices
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PRICES_CONFIG: ${{ inputs.config }}
+        run: fastlane prices
